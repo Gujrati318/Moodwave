@@ -1,0 +1,397 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MoodWave — Mood-based Music Player</title>
+  <style>
+    /* ---------- Reset & base ---------- */
+    *{box-sizing:border-box;margin:0;padding:0}
+    html,body,#app{height:100%}
+    body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial;color:#bec2cc;background:linear-gradient(180deg,#071024 0%,#07152a 50%, #071024 100%);display:flex;align-items:center;justify-content:center;padding:28px}
+
+    /* ---------- Player card ---------- */
+    .card{width:100%;max-width:980px;background:linear-gradient(180deg, rgba(255,255,255,0.03), rgba(255,255,255,0.02));border-radius:18px;padding:18px;backdrop-filter:blur(6px);box-shadow:0 8px 30px rgba(2,6,23,0.6);display:grid;grid-template-columns:360px 1fr;gap:18px}
+
+    /* left column (controls + album) */
+    .left{display:flex;flex-direction:column;gap:12px}
+    .album{height:300px;border-radius:12px;overflow:hidden;display:flex;align-items:center;justify-content:center;position:relative}
+    .album img{width:100%;height:100%;object-fit:cover;display:block}
+    .mood-tag{position:absolute;left:12px;top:12px;padding:8px 12px;border-radius:999px;background:rgba(255,255,255,0.08);font-weight:600}
+
+    .mood-select{display:flex;gap:8px;flex-wrap:wrap}
+    .mood-btn{padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.06);background:transparent;color:inherit;cursor:pointer;transition:all .18s;font-weight:600}
+    .mood-btn.active{transform:translateY(-4px);box-shadow:0 8px 20px rgba(0,0,0,0.35);}
+
+    /* right column */
+    .right{display:flex;flex-direction:column;gap:12px}
+    .header{display:flex;align-items:center;justify-content:space-between}
+    .title{font-size:20px;font-weight:700}
+    .subtitle{font-size:13px;color:rgba(255,255,255,0.75)}
+
+    /* playlist */
+    .playlist{height:220px;overflow:auto;padding:8px;border-radius:10px;border:1px solid rgba(255,255,255,0.03)}
+    .track{display:flex;align-items:center;gap:12px;padding:8px;border-radius:8px;cursor:pointer}
+    .track:hover{background:linear-gradient(90deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01))}
+    .track.active{background:linear-gradient(90deg, rgba(255,255,255,0.04), rgba(255,255,255,0.02));box-shadow:inset 0 1px 0 rgba(255,255,255,0.02)}
+    .track .meta{flex:1}
+    .track .meta .t{font-weight:700}
+    .track .meta .a{font-size:12px;color:rgba(255,255,255,0.6)}
+
+    /* controls */
+    .controls{display:flex;flex-direction:column;gap:8px}
+    .buttons{display:flex;align-items:center;gap:12px}
+    button.icon{background:transparent;border:none;padding:8px;border-radius:8px;cursor:pointer;font-size:18px}
+
+    .progress{height:10px;background:rgba(255,255,255,0.05);border-radius:999px;position:relative;overflow:hidden}
+    .progress .bar{height:100%;width:0%;background:linear-gradient(90deg,var(--accent) 0%, rgba(255,255,255,0.12) 100%);border-radius:inherit}
+
+    .row{display:flex;align-items:center;gap:12px}
+
+    /* visualizer */
+    .vis{height:80px;border-radius:8px;overflow:hidden;background:linear-gradient(90deg, rgba(255,255,255,0.01), rgba(255,255,255,0.02));display:flex;align-items:center;justify-content:center}
+    canvas{width:100%;height:100%}
+
+    /* footer small controls */
+    .mini-controls{display:flex;align-items:center;gap:10px;justify-content:space-between}
+    .small{font-size:12px;color:rgba(255,255,255,0.65)}
+
+    /* mood color themes */
+    :root{--accent:#6ee7b7}
+    .mood-happy{--accent:#ffcb52}
+    .mood-sad{--accent:#6fb3ff}
+    .mood-chill{--accent:#8ad1c8}
+    .mood-energetic{--accent:#ff6b6b}
+
+    /* responsive */
+    @media (max-width:880px){.card{grid-template-columns:1fr;max-width:760px}.album{height:240px}}
+  </style>
+</head>
+<body>
+  <div id="app" class="mood-chill">
+    <div class="card">
+      <div class="left">
+        <div class="album" id="album">
+          <div class="mood-tag" id="moodTag">Chill</div>
+          <img id="albumArt" src="https://images.unsplash.com/photo-1503264116251-35a269479413?auto=format&fit=crop&w=1200&q=60" alt="album art">
+        </div>
+
+        <div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+            <div style="font-weight:700">Choose Mood</div>
+            <div class="small">Save favorites: <button id="saveMoodBtn" class="mood-btn" style="padding:6px 8px;font-size:12px">Save</button></div>
+          </div>
+          <div class="mood-select">
+            <button class="mood-btn active" data-mood="chill">Chill</button>
+            <button class="mood-btn" data-mood="happy">Happy</button>
+            <button class="mood-btn" data-mood="sad">Sad</button>
+            <button class="mood-btn" data-mood="energetic">Energetic</button>
+          </div>
+        </div>
+
+        <div style="margin-top:8px">
+          <div style="font-weight:700;margin-bottom:6px">Search / Filter</div>
+          <input id="search" placeholder="Search title or artist" style="width:100%;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:inherit">
+        </div>
+
+      </div>
+
+      <div class="right">
+        <div class="header">
+          <div>
+            <div class="title">MoodWave</div>
+            <div class="subtitle">A mood-aware web music player — try switching moods!</div>
+          </div>
+          <div class="row">
+            <div class="small">Theme</div>
+          </div>
+        </div>
+
+        <div class="playlist" id="playlist"></div>
+
+        <div class="controls">
+          <div class="buttons">
+            <button id="prev" class="icon" title="Previous">⏮️</button>
+            <button id="play" class="icon" title="Play/Pause">▶️</button>
+            <button id="next" class="icon" title="Next">⏭️</button>
+            <button id="shuffle" class="icon" title="Shuffle">🔀</button>
+            <button id="repeat" class="icon" title="Repeat">🔁</button>
+
+            <div style="flex:1"></div>
+
+            <div class="small" id="timeDisplay">00:00 / 00:00</div>
+          </div>
+
+          <div class="progress" id="progressBar">
+            <div class="bar" id="progress"></div>
+          </div>
+
+          <div class="vis"><canvas id="visCanvas"></canvas></div>
+
+          <div class="mini-controls">
+            <div class="row">
+              <div class="small">Volume</div>
+              <input id="volume" type="range" min="0" max="1" step="0.01" value="0.8">
+            </div>
+            <div>
+              <button id="downloadPlaylist" class="mood-btn" title="Export playlist">Export</button>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- Hidden audio element used as fallback; main audio uses WebAudio for visualizer/crossfade -->
+  <audio id="audio" crossorigin="anonymous"></audio>
+
+  <script>
+    /* ======= Mood-based sample playlist data (replace src with your MP3s) ======= */
+    const library = {
+      chill: [
+        {title:'Moonlight Breeze',artist:'Sample Guru Randhawa',src:'assets/Chill Mode-(PagalWorld.Org.Im).mp3',art:'https://images.unsplash.com/photo-1507525428034-b723cf961d3e'},
+        {title:'Whispers of Dawn',artist:'LoFi Collective',src:'assets/Thodi Si Daaru-(PagalWorld.Org.Im).mp3',art:'https://images.unsplash.com/photo-1501785888041-af3ef285b470'},
+        {title:'Velvet Horizon',artist:'Echo Waves',src:'assets/Guzaaral - Baaghi 4-(PagalWorld.Org.Im).mp3',art:'https://images.unsplash.com/photo-1500530855697-b586d89ba3ee'},
+        {title:'Midnight Coffee',artist:'Dreamscapes',src:'assets/Saiyaara Reprise Female-(PagalWorld.Org.Im).mp3',art:'https://images.unsplash.com/photo-1509042239860-f550ce710b93'},
+        {title:'Silent Shore',artist:'Lazy Hours',src:'assets/Jattan De Kake-(PagalWorld.Org.Im).mp3',art:'https://images.unsplash.com/photo-1507525428034-b723cf961d3e'}
+      ],
+      happy: [
+        {title:'Golden Smiles',artist:'Brightbeats',src:'assets/Guzaaral - Baaghi 4-(PagalWorld.Org.Im).mp3',art:'https://images.unsplash.com/photo-1492724441997-5dc865305da7'},
+        {title:'Dancing in Sunshine',artist:'JoyRide',src:'assets/Mera Ji Laage Se Baba Me-(PagalWorld.Org.Im).mp3',art:'https://images.unsplash.com/photo-1493810329807-5de6a1e44d80'},
+        {title:'Rainbow Streets',artist:'ColorVibe',src:'assets/Guzaaral - Baaghi 4-(PagalWorld.Org.Im).mp3',art:'https://images.unsplash.com/photo-1501594907352-04cda38ebc29'},
+        {title:'Bubblegum Skies',artist:'The Sundrops',src:'assets/Pauna Crore-(PagalWorld.Org.Im).mp3',art:'https://images.unsplash.com/photo-1501973801540-537f08ccae7b'},
+        {title:'Bright Horizons',artist:'Morning Lights',src:'assets/Saiyaara Old Kishore Kumar-(PagalWorld.Org.Im).mp3',art:'https://images.unsplash.com/photo-1500534314209-a25ddb2bd429'}
+      ],
+      sad: [
+        {title:'Silent Goodbye',artist:'Low Tides',src:'assets/Saiyaara Reprise Female-(PagalWorld.Org.Im).mp3',art:'https://images.unsplash.com/photo-1504203700686-0f8a0b78a0e2'},
+        {title:'Shattered Reflections',artist:'Minor Key',src:'assets/Tu Paas Hai Mere Pass Hai Aise-(PagalWorld.Org.Im) (1).mp3',art:'https://images.unsplash.com/photo-1511379938547-c1f69419868d'},
+        {title:'Silent Goodbye',artist:'The Farewells',src:'assets/Guzaaral - Baaghi 4-(PagalWorld.Org.Im).mp3',art:'https://images.unsplash.com/photo-1500534314209-a25ddb2bd429'},
+        {title:'Lost Letters',artist:'Paper Hearts',src:'assets/Mera Ji Laage Se Baba Me-(PagalWorld.Org.Im) (1).mp3',art:'https://images.unsplash.com/photo-1500534314209-a25ddb2bd429'},
+        {title:'Ashes of Yesterday',artist:'Echo Soul',src:'assets/Urban Mirza-(PagalWorld.Org.Im).mp3',art:'https://images.unsplash.com/photo-1521120413309-5a4a4c79d47c'},
+      ],
+      energetic: [
+        {title:'Rush Hour',artist:'Karan Aujla',src:'assets/Saiyaara Old Kishore Kumar-(PagalWorld.Org.Im).mp3',art:'https://images.unsplash.com/photo-1511379938547-c1f69419868d'},
+        {title:'Neon Sprint',artist:'Boota Aklia',src:'assets/Jattan De Kake-(PagalWorld.Org.Im).mp3',art:'https://images.unsplash.com/photo-1496307042754-b4aa456c4a2d'},
+        {title:'Param Sundari (2025)',artist:'Sachin-Jigar',src:'assets/Pauna Crore-(PagalWorld.Org.Im).mp3',art:'https://images.unsplash.com/photo-1493238792000-8113da705763'},
+        {title:'Fire in the Streets',artist:'BeatForge',src:'assets/Guzaaral - Baaghi 4-(PagalWorld.Org.Im).mp3',art:'https://images.unsplash.com/photo-1511988617509-a57c8a288659'},
+        {title:'Neon Pulse',artist:'Speed Vibe',src:'assets/Sada Rabb Raji Rahe Baki Duniya Russ Je Ni-(PagalWorld.Org.Im).mp3',art:'https://images.unsplash.com/photo-1511379938547-c1f69419868d'},
+        {title:'Thunder Run',artist:'Night Chargers',src:'assets/Get Ready To Fight Khauf Hail - Baaghi 4-(PagalWorld.Org.Im).mp3',art:'https://images.unsplash.com/photo-1504384308090-c894fdcc538d'},
+      ]
+    };
+
+    /* ======= State ======= */
+    let currentMood = 'chill';
+    let playlist = [...library[currentMood]];
+    let currentIndex = 0;
+    let isPlaying = false;
+    let isShuffle = false;
+    let isRepeat = false;
+
+    /* ======= Elements ======= */
+    const moodButtons = document.querySelectorAll('.mood-btn[data-mood]');
+    const playlistEl = document.getElementById('playlist');
+    const albumArt = document.getElementById('albumArt');
+    const moodTag = document.getElementById('moodTag');
+    const playBtn = document.getElementById('play');
+    const prevBtn = document.getElementById('prev');
+    const nextBtn = document.getElementById('next');
+    const shuffleBtn = document.getElementById('shuffle');
+    const repeatBtn = document.getElementById('repeat');
+    const progress = document.getElementById('progress');
+    const progressBar = document.getElementById('progressBar');
+    const timeDisplay = document.getElementById('timeDisplay');
+    const audioEl = document.getElementById('audio');
+    const visCanvas = document.getElementById('visCanvas');
+    const volumeSlider = document.getElementById('volume');
+    const searchInput = document.getElementById('search');
+    const saveMoodBtn = document.getElementById('saveMoodBtn');
+    const downloadPlaylist = document.getElementById('downloadPlaylist');
+    const appRoot = document.getElementById('app');
+
+    /* ======= WebAudio for visualizer & smooth crossfade ======= */
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    const audioCtx = new AudioCtx();
+    const analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 256;
+    const gainNode = audioCtx.createGain();
+    gainNode.gain.value = 1;
+
+    // We'll use the HTMLAudioElement as the source for WebAudio
+    const trackSource = audioCtx.createMediaElementSource(audioEl);
+    trackSource.connect(gainNode).connect(analyser).connect(audioCtx.destination);
+
+    /* ======= Visualizer ======= */
+    const canvas = visCanvas;
+    const ctx = canvas.getContext('2d');
+    function resizeCanvas(){
+      canvas.width = canvas.clientWidth * devicePixelRatio;
+      canvas.height = canvas.clientHeight * devicePixelRatio;
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    function renderVis(){
+      requestAnimationFrame(renderVis);
+      const bufferLength = analyser.frequencyBinCount;
+      const data = new Uint8Array(bufferLength);
+      analyser.getByteFrequencyData(data);
+
+      ctx.clearRect(0,0,canvas.width,canvas.height);
+      const barWidth = (canvas.width / bufferLength) * 1.2;
+      let x = 0;
+      for(let i=0;i<bufferLength;i++){
+        const v = data[i]/255;
+        const h = v * canvas.height;
+        ctx.fillStyle = getComputedStyle(appRoot).getPropertyValue('--accent') || '#8ad1c8';
+        ctx.fillRect(x,canvas.height - h,barWidth,h);
+        x += barWidth + 1;
+      }
+    }
+    renderVis();
+
+    /* ======= Helpers ======= */
+    function formatTime(s){
+      if(!s || isNaN(s)) return '00:00';
+      const m = Math.floor(s/60).toString().padStart(2,'0');
+      const sec = Math.floor(s%60).toString().padStart(2,'0');
+      return `${m}:${sec}`;
+    }
+
+    function setMood(mood){
+      currentMood = mood;
+      document.querySelectorAll('.mood-btn[data-mood]').forEach(b=>b.classList.toggle('active', b.dataset.mood===mood));
+      playlist = [...library[mood]];
+      currentIndex = 0;
+      renderPlaylist();
+      applyTheme(mood);
+      loadTrack(currentIndex);
+      moodTag.textContent = mood.charAt(0).toUpperCase() + mood.slice(1);
+    }
+
+    function applyTheme(mood){
+      appRoot.className = '';
+      appRoot.classList.add(`mood-${mood}`);
+      // update album art
+      const item = playlist[currentIndex] || {};
+      if(item.art) albumArt.src = item.art;
+    }
+
+    function renderPlaylist(filter=''){
+      playlistEl.innerHTML = '';
+      playlist.filter(t=> (t.title+ ' ' + t.artist).toLowerCase().includes(filter.toLowerCase())).forEach((t,i)=>{
+        const tr = document.createElement('div');
+        tr.className = 'track' + (i===currentIndex? ' active':'');
+        tr.innerHTML = `
+          <div style="width:56px;height:56px;border-radius:8px;overflow:hidden;background:#111"><img src="${t.art}" style="width:100%;height:100%;object-fit:cover"></div>
+          <div class="meta"><div class="t">${t.title}</div><div class="a">${t.artist}</div></div>
+          <div class="small">${i+1}</div>`;
+        tr.addEventListener('click', ()=>{currentIndex=i; loadTrack(i); play(); renderPlaylist(searchInput.value)});
+        playlistEl.appendChild(tr);
+      })
+    }
+
+    function loadTrack(index){
+      const t = playlist[index];
+      if(!t) return;
+      audioEl.src = t.src; // IMPORTANT: replace with real accessible URLs or local files
+      albumArt.src = t.art || albumArt.src;
+      highlightActive();
+    }
+
+    function highlightActive(){
+      document.querySelectorAll('.track').forEach((el, idx)=>{
+        el.classList.toggle('active', idx===currentIndex);
+      })
+    }
+
+    function play(){
+      if(audioCtx.state === 'suspended') audioCtx.resume();
+      audioEl.play();
+      isPlaying = true;
+      playBtn.textContent = '⏸️';
+    }
+    function pause(){
+      audioEl.pause();
+      isPlaying = false;
+      playBtn.textContent = '▶️';
+    }
+
+    function next(){
+      if(isShuffle) currentIndex = Math.floor(Math.random()*playlist.length);
+      else currentIndex = (currentIndex+1) % playlist.length;
+      loadTrack(currentIndex);
+      play(); renderPlaylist(searchInput.value);
+    }
+    function prev(){
+      if(audioEl.currentTime>3) { audioEl.currentTime=0; return }
+      if(isShuffle) currentIndex = Math.floor(Math.random()*playlist.length);
+      else currentIndex = (currentIndex-1+playlist.length) % playlist.length;
+      loadTrack(currentIndex);
+      play(); renderPlaylist(searchInput.value);
+    }
+
+    /* ======= Events ======= */
+    moodButtons.forEach(b=>b.addEventListener('click', ()=>setMood(b.dataset.mood)));
+
+    playBtn.addEventListener('click', ()=>{ isPlaying? pause(): play() });
+    prevBtn.addEventListener('click', prev);
+    nextBtn.addEventListener('click', next);
+
+    shuffleBtn.addEventListener('click', ()=>{ isShuffle = !isShuffle; shuffleBtn.style.opacity = isShuffle?1:0.6 });
+    repeatBtn.addEventListener('click', ()=>{ isRepeat = !isRepeat; repeatBtn.style.opacity = isRepeat?1:0.6 });
+
+    audioEl.addEventListener('timeupdate', ()=>{
+      const pct = (audioEl.currentTime / audioEl.duration) || 0;
+      progress.style.width = (pct*100)+'%';
+      timeDisplay.textContent = `${formatTime(audioEl.currentTime)} / ${formatTime(audioEl.duration)}`;
+    });
+
+    progressBar.addEventListener('click', (e)=>{
+      const rect = progressBar.getBoundingClientRect();
+      const pct = (e.clientX - rect.left)/rect.width;
+      audioEl.currentTime = pct * audioEl.duration;
+    });
+
+    audioEl.addEventListener('ended', ()=>{
+      if(isRepeat) { audioEl.currentTime=0; play(); return }
+      next();
+    });
+
+    volumeSlider.addEventListener('input', ()=>{ audioEl.volume = volumeSlider.value });
+
+    searchInput.addEventListener('input', ()=>{ renderPlaylist(searchInput.value) });
+
+    saveMoodBtn.addEventListener('click', ()=>{
+      const favs = JSON.parse(localStorage.getItem('mw-favs')||'[]');
+      if(!favs.includes(currentMood)) favs.push(currentMood);
+      localStorage.setItem('mw-favs', JSON.stringify(favs));
+      alert('Saved current mood to favorites!');
+    });
+
+    downloadPlaylist.addEventListener('click', ()=>{
+      const data = playlist.map(t=>({title:t.title,artist:t.artist,src:t.src}));
+      const blob = new Blob([JSON.stringify(data, null, 2)], {type:'application/json'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = currentMood + '-playlist.json'; a.click(); URL.revokeObjectURL(url);
+    });
+
+    // keyboard shortcuts
+    window.addEventListener('keydown', e=>{
+      if(e.code === 'Space') { e.preventDefault(); isPlaying? pause(): play() }
+      if(e.key === 'ArrowRight') next();
+      if(e.key === 'ArrowLeft') prev();
+    });
+
+    /* ======= Init ======= */
+    setMood(currentMood);
+    renderPlaylist();
+    loadTrack(0);
+
+    // Warn: audio src placeholders must be replaced with valid files or URLs.
+    // To test locally: place mp3s in an "assets" folder next to this HTML and use those filenames.
+    
+
+  </script>
+</body>
+</html>
